@@ -221,7 +221,7 @@ def save_reviews(
         "record_id",
         "title",
         "abstract",
-        "keywords",
+        
 
         # AI classification
         "inclusion",
@@ -541,19 +541,6 @@ if abstract:
     )
 else:
     st.info("No abstract is available for this record.")
-
-st.markdown("## Keywords")
-
-keywords = safe_text(
-    record.get("keywords", "")
-)
-
-if keywords:
-    st.write(keywords)
-else:
-    st.caption(
-        "No keywords were supplied in the source dataset."
-    )
 
 st.divider()
 
