@@ -10,6 +10,7 @@ from .database import (
     assign_records,
     load_all_assignments,
     load_reviewer,
+    remove_assignments,
 )
 
 
@@ -208,6 +209,11 @@ def render_assignment_manager(
                 hide_index=True,
                 use_container_width=True,
             )
+
+    _render_assignment_editor(
+        project_id=project_id,
+        review_df=review_df,
+    )
 
 
 def apply_record_filters(
@@ -438,3 +444,187 @@ def _select_assignment_records(
             .tolist()
         ),
     )
+
+
+def _render_assignment_editor(
+    project_id: str,
+    review_df: pd.DataFrame,
+) -> None:
+    """Render controls for removing or moving assignments."""
+
+    with st.sidebar.expander(
+        "Edit assignments",
+        expanded=False,
+    ):
+        try:
+            assignments_df = load_all_assignments(
+                project_id
+            )
+        except Exception as error:
+            st.error(
+                f"Assignments could not be loaded: {error}"
+            )
+            return
+
+        if assignments_df.empty:
+            st.caption(
+                "No assignments are available to edit."
+            )
+            return
+
+        assignment_reviewers = (
+            assignments_df["reviewer_name"]
+            .astype(str)
+            .sort_values()
+            .unique()
+            .tolist()
+        )
+
+        source_reviewer = st.selectbox(
+            "Edit assignments for",
+            options=assignment_reviewers,
+            key="edit_assignment_reviewer",
+        )
+
+        reviewer_assignments = assignments_df[
+            assignments_df["reviewer_name"]
+            .astype(str)
+            .eq(source_reviewer)
+        ].copy()
+
+        assigned_record_ids = (
+            reviewer_assignments["record_id"]
+            .astype(str)
+            .sort_values()
+            .tolist()
+        )
+
+        record_labels = _build_assignment_record_labels(
+            review_df=review_df,
+            record_ids=assigned_record_ids,
+        )
+
+        selected_labels = st.multiselect(
+            "Select assigned records",
+            options=list(record_labels.keys()),
+            key="edit_assignment_records",
+        )
+
+        selected_record_ids = [
+            record_labels[label]
+            for label in selected_labels
+        ]
+
+        edit_action = st.radio(
+            "Action",
+            options=[
+                "Remove assignment",
+                "Move to another reviewer",
+            ],
+            key="edit_assignment_action",
+        )
+
+        target_reviewer = ""
+
+        if edit_action == "Move to another reviewer":
+            target_options = [
+                reviewer
+                for reviewer in REVIEWER_OPTIONS[1:]
+                if reviewer != source_reviewer
+            ]
+
+            target_reviewer = st.selectbox(
+                "Move selected records to",
+                options=target_options,
+                key="edit_assignment_target",
+            )
+
+        st.caption(
+            f"{len(selected_record_ids)} assigned records selected"
+        )
+
+        if st.button(
+            "Apply assignment change",
+            use_container_width=True,
+            disabled=not selected_record_ids,
+        ):
+            try:
+                remove_assignments(
+                    project_id=project_id,
+                    record_ids=selected_record_ids,
+                    reviewer_name=source_reviewer,
+                )
+
+                if edit_action == "Move to another reviewer":
+                    assign_records(
+                        project_id=project_id,
+                        record_ids=selected_record_ids,
+                        reviewer_name=target_reviewer,
+                    )
+            except Exception as error:
+                st.error(
+                    f"Assignment change could not be saved: {error}"
+                )
+            else:
+                if edit_action == "Move to another reviewer":
+                    st.success(
+                        f"Moved {len(selected_record_ids)} records "
+                        f"from {source_reviewer} to {target_reviewer}."
+                    )
+                else:
+                    st.success(
+                        f"Removed {len(selected_record_ids)} assignments "
+                        f"from {source_reviewer}."
+                    )
+
+                st.rerun()
+
+
+def _build_assignment_record_labels(
+    review_df: pd.DataFrame,
+    record_ids: list[str],
+) -> dict[str, str]:
+    """Build readable labels for assignment record choices."""
+
+    if review_df.empty:
+        return {
+            record_id: record_id
+            for record_id in record_ids
+        }
+
+    title_by_record_id = (
+        review_df
+        .assign(
+            record_id_text=(
+                review_df["record_id"]
+                .astype(str)
+            )
+        )
+        .set_index("record_id_text")["title"]
+        .astype(str)
+        .to_dict()
+        if "title" in review_df.columns
+        else {}
+    )
+
+    labels: dict[str, str] = {}
+
+    for record_id in record_ids:
+        title = title_by_record_id.get(
+            record_id,
+            "",
+        ).strip()
+
+        if title:
+            title_preview = (
+                title[:70] + "..."
+                if len(title) > 70
+                else title
+            )
+            label = f"{record_id} - {title_preview}"
+        else:
+            label = record_id
+
+        labels[label] = record_id
+
+    return labels

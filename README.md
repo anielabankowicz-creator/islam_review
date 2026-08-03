@@ -59,3 +59,12 @@ evidence and rationale, then choose:
 
 When the Junior researcher selects `Unsure`, the app automatically assigns the
 record to Masooda and Kat for senior review.
+
+## Assignment management
+
+Full-access reviewers can manage assignments in the sidebar:
+
+- Use `Manage assignments` to assign record ranges or selected records.
+- Use `Current assignments` to view assignment counts by reviewer.
+- Use `Edit assignments` to remove assignments or move selected records from
+  one reviewer to another.
