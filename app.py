@@ -10,6 +10,7 @@ from src.dashboard import (
     render_progress_dashboard,
 )
 from src.database import (
+    assign_records,
     download_reviews,
     load_assignments,
     load_saved_reviews,
@@ -33,6 +34,14 @@ from src.sidebar import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 OUTPUT_FOLDER = PROJECT_ROOT / "data" / "output"
+SENIOR_REVIEWERS = [
+    "Masooda",
+    "Kat",
+]
+ADMIN_REVIEWERS = {
+    "Masooda",
+    "Aniela",
+}
 
 
 st.set_page_config(
@@ -50,6 +59,13 @@ except FileNotFoundError as error:
 
 
 settings = render_sidebar(available_files)
+
+if not settings.reviewer_name.strip():
+    st.title("Evidence Review")
+    st.info(
+        "Choose your reviewer name in the sidebar to start reviewing records."
+    )
+    st.stop()
 
 results_file = next(
     file
@@ -76,13 +92,16 @@ if settings.reviewer_name:
 else:
     saved_df = pd.DataFrame()
 
-try:
-    all_reviews_df = load_saved_reviews(project_id=project_id)
-except Exception as error:
-    st.warning(
-        "The overall dashboard could not be loaded: "
-        f"{error}"
-    )
+if settings.reviewer_name in ADMIN_REVIEWERS:
+    try:
+        all_reviews_df = load_saved_reviews(project_id=project_id)
+    except Exception as error:
+        st.warning(
+            "The overall dashboard could not be loaded: "
+            f"{error}"
+        )
+        all_reviews_df = pd.DataFrame()
+else:
     all_reviews_df = pd.DataFrame()
 
 review_df = merge_saved_reviews(
@@ -210,7 +229,34 @@ if submission.save_only or submission.save_and_next:
         st.error(f"The review could not be saved: {error}")
         st.stop()
 
-    st.success("Review saved.")
+    sent_for_senior_review = False
+
+    if (
+        settings.reviewer_name.strip() == "Junior researcher"
+        and submission.agreement_choice == "Unsure"
+    ):
+        try:
+            for senior_reviewer in SENIOR_REVIEWERS:
+                assign_records(
+                    project_id=project_id,
+                    record_ids=[submission.record_id],
+                    reviewer_name=senior_reviewer,
+                )
+        except Exception as error:
+            st.warning(
+                "Review saved, but the senior-review assignment could "
+                f"not be created: {error}"
+            )
+        else:
+            sent_for_senior_review = True
+
+    if sent_for_senior_review:
+        st.success(
+            "Review saved. This record has been sent to Masooda and Kat "
+            "for senior review."
+        )
+    else:
+        st.success("Review saved successfully.")
 
     if submission.save_and_next and record_index < total_records - 1:
         st.session_state.record_index += 1

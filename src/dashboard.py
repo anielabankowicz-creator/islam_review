@@ -434,8 +434,13 @@ def render_navigation(
             st.rerun()
 
     with position_column:
+        st.metric(
+            "Current queue",
+            f"{record_index + 1} of {total_records}",
+        )
+
         selected_record = st.number_input(
-            "Record",
+            "Jump to record in this queue",
             min_value=1,
             max_value=total_records,
             value=record_index + 1,

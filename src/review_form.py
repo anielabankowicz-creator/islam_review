@@ -197,6 +197,11 @@ def render_review_form(record: pd.Series) -> ReviewSubmission:
     agreement_choice = _render_agreement_choice(record, record_id)
     show_corrections = agreement_choice in ["Amend", "Unsure"]
 
+    if agreement_choice == "Unsure":
+        st.warning(
+            "Needs senior review. Add a short note explaining what is unclear."
+        )
+
     with st.form(key=f"review_form_{record_id}"):
         if show_corrections:
             values = _render_correction_fields(record)
