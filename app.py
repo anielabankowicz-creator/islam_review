@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from src.dashboard import (
+    render_admin_dashboard,
     render_download_reviews,
     render_navigation,
     render_progress_dashboard,
@@ -19,6 +20,7 @@ from src.review_form import (
     render_ai_decision,
     render_review_form,
     render_source_record,
+    render_workflow_guide,
 )
 from src.review_loader import find_results_files, load_review_data
 from src.reviewer import merge_saved_reviews
@@ -74,6 +76,15 @@ if settings.reviewer_name:
 else:
     saved_df = pd.DataFrame()
 
+try:
+    all_reviews_df = load_saved_reviews(project_id=project_id)
+except Exception as error:
+    st.warning(
+        "The overall dashboard could not be loaded: "
+        f"{error}"
+    )
+    all_reviews_df = pd.DataFrame()
+
 review_df = merge_saved_reviews(
     review_df=review_df,
     saved_df=saved_df,
@@ -105,6 +116,7 @@ display_df = apply_record_filters(
     review_mode=settings.review_mode,
     show_only_unreviewed=settings.show_only_unreviewed,
     assigned_record_ids=assigned_record_ids,
+    qa_mode=settings.qa_mode,
 )
 display_df = display_df.reset_index()
 
@@ -139,6 +151,14 @@ render_progress_dashboard(
     overall_total=overall_total,
 )
 
+render_admin_dashboard(
+    reviewer_name=settings.reviewer_name,
+    source_df=review_df,
+    all_reviews_df=all_reviews_df,
+)
+
+render_workflow_guide()
+
 st.divider()
 
 render_navigation(
@@ -170,6 +190,11 @@ if submission.save_only or submission.save_and_next:
         save_review(
             project_id=project_id,
             record_id=submission.record_id,
+            title=safe_text(record.get("title", "")),
+            ai_inclusion=safe_text(record.get("inclusion", "")),
+            ai_primary_theme=safe_text(
+                record.get("primary_theme", "")
+            ),
             reviewer_name=settings.reviewer_name.strip(),
             classification_agreement=submission.agreement_choice,
             human_inclusion=submission.human_inclusion,
@@ -191,7 +216,6 @@ if submission.save_only or submission.save_and_next:
         st.session_state.record_index += 1
 
     st.rerun()
-
 
 st.divider()
 

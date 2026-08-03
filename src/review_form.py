@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+from html import escape
 
 import pandas as pd
 import streamlit as st
 
 from .helpers import (
-    display_metric_card,
     first_option,
     get_default_value,
     safe_text,
@@ -26,33 +26,66 @@ class ReviewSubmission:
     save_and_next: bool
 
 
+def render_workflow_guide() -> None:
+    """Render practical instructions for reviewers."""
+    with st.expander("Reviewer instructions", expanded=True):
+        st.info(
+            "For V1, your job is to check whether the AI classification is "
+            "good enough to keep, correct, or send for senior review."
+        )
+
+        agree_column, amend_column, unsure_column = st.columns(3)
+
+        with agree_column:
+            st.markdown("**Agree completely**")
+            st.caption(
+                "Use this when the inclusion decision, themes, method, "
+                "countries, regions and populations all look right."
+            )
+
+        with amend_column:
+            st.markdown("**Amend**")
+            st.caption(
+                "Use this when the record is reviewable but one or more AI "
+                "fields need correction."
+            )
+
+        with unsure_column:
+            st.markdown("**Unsure**")
+            st.caption(
+                "Use this when the abstract is unclear, the AI evidence is "
+                "weak, or a senior reviewer should decide."
+            )
+
+        st.markdown("**Workflow**")
+        st.markdown(
+            """
+            1. Read the source record.
+            2. Compare the AI decision with the evidence and rationale.
+            3. Check the themes, method, geography and population fields.
+            4. Pick Agree, Amend, or Unsure.
+            5. Add a note for every Amend or Unsure decision.
+            6. Save and continue.
+            """
+        )
+
+        st.warning(
+            "If the AI says it flagged the record for human review, slow down "
+            "and check it carefully. The flag does not mean exclude it."
+        )
+
+
 def render_source_record(record: pd.Series) -> None:
     """Render the source title and abstract."""
-    st.markdown("## Title")
+    st.markdown("## Source record")
 
     title = safe_text(record.get("title", ""))
     st.markdown(f"### {title}" if title else "_No title available_")
 
-    st.markdown("## Abstract")
-
     abstract = safe_text(record.get("abstract", ""))
 
     if abstract:
-        st.markdown(
-            f"""
-            <div style="
-                font-size: 1.05rem;
-                line-height: 1.65;
-                padding: 20px;
-                border: 1px solid #dddddd;
-                border-radius: 10px;
-                background-color: rgba(128, 128, 128, 0.05);
-            ">
-                {abstract}
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        _render_text_panel("Abstract", abstract, height=180)
     else:
         st.info("No abstract is available for this record.")
 
@@ -88,32 +121,31 @@ def render_ai_decision(record: pd.Series) -> None:
             safe_text(record.get("overall_confidence", "")) or "Not specified",
         )
 
-    left_column, right_column = st.columns(2)
+    st.markdown("### Classification details")
+
+    left_column, right_column, theme_column = st.columns(3)
 
     with left_column:
-        st.markdown("**Countries**")
-        st.write(
-            safe_text(record.get("countries", ""))
-            or "Not specified"
-        )
-
-        st.markdown("**Regions**")
-        st.write(
-            safe_text(record.get("regions", ""))
-            or "Not specified"
-        )
+        _render_value_list("Countries", record.get("countries", ""))
+        _render_value_list("Regions", record.get("regions", ""))
 
     with right_column:
-        st.markdown("**Populations**")
-        st.write(
-            safe_text(record.get("populations", ""))
-            or "Not specified"
+        _render_value_list("Populations", record.get("populations", ""))
+        _render_value_list(
+            "Secondary theme",
+            record.get("secondary_theme", ""),
         )
 
-        st.markdown("**Secondary theme**")
-        st.write(
-            safe_text(record.get("secondary_theme", ""))
-            or "Not specified"
+    with theme_column:
+        _render_theme_flag(
+            "Intergenerational change",
+            record.get("intergenerational_change", ""),
+            record.get("intergenerational_confidence", ""),
+        )
+        _render_theme_flag(
+            "Institutional adaptation",
+            record.get("institutional_adaptation", ""),
+            record.get("institutional_adaptation_confidence", ""),
         )
 
     needs_review = safe_text(
@@ -124,18 +156,28 @@ def render_ai_decision(record: pd.Series) -> None:
         st.warning(
             "The AI flagged this record for human review."
         )
+        st.caption(
+            "Use this as a prompt to check the rationale carefully, then "
+            "record Agree, Amend, or Unsure as normal."
+        )
 
-    st.markdown("### Evidence")
-    st.write(
+    evidence = (
         safe_text(record.get("evidence", ""))
-        or "_No supporting evidence was supplied._"
+        or "No supporting evidence was supplied."
     )
 
-    st.markdown("### Rationale")
-    st.write(
+    rationale = (
         safe_text(record.get("rationale", ""))
-        or "_No rationale was supplied._"
+        or "No rationale was supplied."
     )
+
+    evidence_column, rationale_column = st.columns(2)
+
+    with evidence_column:
+        _render_text_panel("Evidence", evidence, height=180)
+
+    with rationale_column:
+        _render_text_panel("Rationale", rationale, height=180)
 
     error_message = safe_text(
         record.get("error", "")
@@ -293,7 +335,7 @@ def _render_correction_fields(record: pd.Series) -> dict[str, str]:
             value=get_default_value(
                 record,
                 "human_research_method",
-                "method",
+                "research_method",
             ),
         )
 
@@ -318,3 +360,47 @@ def _agreement_values(record: pd.Series) -> dict[str, str]:
         "human_secondary_theme": safe_text(record.get("secondary_theme", "")),
         "human_research_method": safe_text(record.get("research_method", "")),
     }
+
+
+def _render_value_list(label: str, value: object) -> None:
+    display_value = safe_text(value) or "Not specified"
+    st.markdown(f"**{label}**")
+    st.markdown(
+        f"""
+        <div style="
+            min-height: 54px;
+            padding: 10px 12px;
+            border: 1px solid rgba(120, 120, 120, 0.28);
+            border-radius: 8px;
+            line-height: 1.45;
+            overflow-wrap: anywhere;
+            background: rgba(120, 120, 120, 0.05);
+        ">{escape(display_value)}</div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_theme_flag(
+    label: str,
+    value: object,
+    confidence: object,
+) -> None:
+    display_value = safe_text(value) or "Not specified"
+    confidence_text = safe_text(confidence)
+    suffix = f" ({confidence_text}%)" if confidence_text else ""
+
+    _render_value_list(label, f"{display_value}{suffix}")
+
+
+def _render_text_panel(
+    label: str,
+    text: str,
+    height: int,
+) -> None:
+    st.text_area(
+        label,
+        value=text,
+        height=height,
+        disabled=True,
+    )

@@ -22,7 +22,7 @@ REVIEWER_OPTIONS = [
 ]
 
 QA_OPTIONS = [
-    "Standard review",
+    "All records",
     "AI–human disagreements",
     "Reviewer unsure",
     "Low AI confidence",
@@ -44,7 +44,7 @@ def render_sidebar(available_files: list[Path]) -> ReviewSettings:
     """Render review settings and return the selected values."""
 
     with st.sidebar:
-        st.header("Review settings")
+        st.header("Review queue")
 
         selected_file_name = st.selectbox(
             "Choose review dataset",
@@ -61,7 +61,7 @@ def render_sidebar(available_files: list[Path]) -> ReviewSettings:
 
         show_only_unreviewed = st.checkbox(
             "Show only unreviewed records",
-            value=False,
+            value=True,
         )
 
         st.divider()
@@ -85,13 +85,14 @@ def render_sidebar(available_files: list[Path]) -> ReviewSettings:
         access_level=access_level,
     )
 
-    with st.sidebar:
-        st.divider()
-        st.subheader("Quality assurance")
-
+    with st.sidebar.expander("Advanced filters", expanded=False):
         qa_mode = st.selectbox(
-            "Review queue",
+            "Focus queue",
             options=QA_OPTIONS,
+            help=(
+                "Use these only when checking specific quality-assurance "
+                "groups. Leave as All records for normal reviewing."
+            ),
         )
 
         st.divider()
@@ -272,7 +273,7 @@ def _apply_qa_filter(
 ) -> pd.DataFrame:
     """Apply the selected quality-assurance queue."""
 
-    if qa_mode == "Standard review":
+    if qa_mode == "All records":
         return display_df
 
     if qa_mode == "AI–human disagreements":
