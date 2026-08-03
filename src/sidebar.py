@@ -492,28 +492,30 @@ def _render_assignment_editor(
             .eq(source_reviewer)
         ].copy()
 
-        assigned_record_ids = (
-            reviewer_assignments["record_id"]
-            .astype(str)
-            .sort_values()
-            .tolist()
-        )
-
-        record_labels = _build_assignment_record_labels(
+        assigned_record_ids = _sort_record_ids_by_source_order(
             review_df=review_df,
-            record_ids=assigned_record_ids,
+            record_ids=(
+                reviewer_assignments["record_id"]
+                .astype(str)
+                .tolist()
+            ),
         )
 
-        selected_labels = st.multiselect(
-            "Select assigned records",
-            options=list(record_labels.keys()),
-            key="edit_assignment_records",
+        selection_method = st.radio(
+            "Which assignments?",
+            options=[
+                "All assigned records",
+                "Record range",
+                "Specific records",
+            ],
+            key="edit_assignment_selection_method",
         )
 
-        selected_record_ids = [
-            record_labels[label]
-            for label in selected_labels
-        ]
+        selected_record_ids = _select_assigned_records_for_edit(
+            review_df=review_df,
+            assigned_record_ids=assigned_record_ids,
+            selection_method=selection_method,
+        )
 
         edit_action = st.radio(
             "Action",
@@ -628,3 +630,193 @@ def _build_assignment_record_labels(
         labels[label] = record_id
 
     return labels
+
+
+def _select_assigned_records_for_edit(
+    review_df: pd.DataFrame,
+    assigned_record_ids: list[str],
+    selection_method: str,
+) -> list[str]:
+    """Select assigned records for a bulk assignment edit."""
+
+    if not assigned_record_ids:
+        st.caption(
+            "This reviewer has no assigned records."
+        )
+        return []
+
+    if selection_method == "All assigned records":
+        return assigned_record_ids
+
+    if selection_method == "Record range":
+        assigned_positions = _assigned_record_positions(
+            review_df=review_df,
+            assigned_record_ids=assigned_record_ids,
+        )
+
+        if assigned_positions.empty:
+            return []
+
+        min_position = int(
+            assigned_positions["position"].min()
+        )
+        max_position = int(
+            assigned_positions["position"].max()
+        )
+
+        start_record = st.number_input(
+            "Start record number",
+            min_value=min_position,
+            max_value=max_position,
+            value=min_position,
+            step=1,
+            key="edit_assignment_start_record",
+        )
+
+        end_record = st.number_input(
+            "End record number",
+            min_value=min_position,
+            max_value=max_position,
+            value=max_position,
+            step=1,
+            key="edit_assignment_end_record",
+        )
+
+        if start_record > end_record:
+            st.warning(
+                "The start record must come before the end record."
+            )
+            return []
+
+        selected_positions = assigned_positions[
+            assigned_positions["position"]
+            .between(
+                start_record,
+                end_record,
+            )
+        ]
+
+        return (
+            selected_positions["record_id"]
+            .astype(str)
+            .tolist()
+        )
+
+    record_labels = _build_assignment_record_labels(
+        review_df=review_df,
+        record_ids=assigned_record_ids,
+    )
+
+    selected_labels = st.multiselect(
+        "Select assigned records",
+        options=list(record_labels.keys()),
+        key="edit_assignment_records",
+    )
+
+    return [
+        record_labels[label]
+        for label in selected_labels
+    ]
+
+
+def _assigned_record_positions(
+    review_df: pd.DataFrame,
+    assigned_record_ids: list[str],
+) -> pd.DataFrame:
+    """Return assigned record IDs with their source-file row positions."""
+
+    if review_df.empty or "record_id" not in review_df.columns:
+        return pd.DataFrame(
+            {
+                "record_id": assigned_record_ids,
+                "position": range(
+                    1,
+                    len(assigned_record_ids) + 1,
+                ),
+            }
+        )
+
+    assigned_ids = {
+        str(record_id)
+        for record_id in assigned_record_ids
+    }
+
+    positions_df = (
+        review_df
+        .assign(
+            record_id_text=(
+                review_df["record_id"]
+                .astype(str)
+            ),
+            position=range(
+                1,
+                len(review_df) + 1,
+            ),
+        )
+        .loc[
+            lambda df: (
+                df["record_id_text"]
+                .isin(assigned_ids)
+            ),
+            [
+                "record_id_text",
+                "position",
+            ],
+        ]
+        .rename(
+            columns={
+                "record_id_text": "record_id",
+            }
+        )
+        .sort_values("position")
+    )
+
+    missing_ids = [
+        record_id
+        for record_id in assigned_record_ids
+        if record_id not in set(
+            positions_df["record_id"].astype(str)
+        )
+    ]
+
+    if missing_ids:
+        fallback_df = pd.DataFrame(
+            {
+                "record_id": missing_ids,
+                "position": range(
+                    len(review_df) + 1,
+                    len(review_df) + len(missing_ids) + 1,
+                ),
+            }
+        )
+        positions_df = pd.concat(
+            [
+                positions_df,
+                fallback_df,
+            ],
+            ignore_index=True,
+        )
+
+    return positions_df
+
+
+def _sort_record_ids_by_source_order(
+    review_df: pd.DataFrame,
+    record_ids: list[str],
+) -> list[str]:
+    """Sort record IDs by their row order in the source data."""
+
+    positions_df = _assigned_record_positions(
+        review_df=review_df,
+        assigned_record_ids=record_ids,
+    )
+
+    if positions_df.empty:
+        return record_ids
+
+    return (
+        positions_df
+        .sort_values("position")["record_id"]
+        .astype(str)
+        .tolist()
+    )
