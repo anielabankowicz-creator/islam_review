@@ -31,7 +31,9 @@ def render_workflow_guide() -> None:
     with st.expander("Reviewer instructions", expanded=True):
         st.info(
             "For V1, your job is to check whether the AI classification is "
-            "good enough to keep, correct, or send for senior review."
+            "good enough to keep, correct, or send for senior review. The "
+            "workflow is flexible: Kat or Aniela can review records directly "
+            "without waiting for a junior review first."
         )
 
         agree_column, amend_column, unsure_column = st.columns(3)
@@ -403,9 +405,23 @@ def _render_text_panel(
     text: str,
     height: int,
 ) -> None:
-    st.text_area(
-        label,
-        value=text,
-        height=height,
-        disabled=True,
+    st.markdown(f"**{label}**")
+    st.markdown(
+        f"""
+        <div style="
+            min-height: {height}px;
+            max-height: {max(height + 140, height)}px;
+            overflow-y: auto;
+            padding: 14px 16px;
+            border: 1px solid rgba(40, 40, 40, 0.22);
+            border-radius: 8px;
+            color: #111111;
+            background: #ffffff;
+            font-size: 1rem;
+            line-height: 1.55;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        ">{escape(text)}</div>
+        """,
+        unsafe_allow_html=True,
     )

@@ -357,22 +357,28 @@ def _select_review_mode(
         return "No access"
 
     with st.sidebar:
-        if access_level == "assigned_only":
-            st.write(
-                "Mode: My assigned papers"
+        if access_level in {
+            "assigned_only",
+            "assigned_and_pool",
+        }:
+            st.caption(
+                "Reviews are not locked into stages. Use assigned papers "
+                "or the shared pool as needed."
             )
-            return "My assigned papers"
-
-        if access_level == "assigned_and_pool":
             return st.radio(
                 "Review mode",
                 options=[
                     "My assigned papers",
                     "Shared unreviewed pool",
                 ],
+                index=0,
             )
 
         if access_level == "full":
+            st.caption(
+                "Reviews are not locked into stages. You can review all "
+                "papers, your assignments, or the shared pool."
+            )
             return st.radio(
                 "Review mode",
                 options=[

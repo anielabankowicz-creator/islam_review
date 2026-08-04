@@ -60,6 +60,10 @@ evidence and rationale, then choose:
 When the Junior researcher selects `Unsure`, the app automatically assigns the
 record to Masooda and Kat for senior review.
 
+The review process is not locked into a rigid sequence. Kat and Aniela can use
+the shared pool or full-paper view to review records directly, even if a junior
+review has not happened yet.
+
 ## Assignment management
 
 Full-access reviewers can manage assignments in the sidebar:
