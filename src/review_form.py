@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from html import escape
+from typing import get_args
 
 import pandas as pd
 import streamlit as st
@@ -8,7 +9,61 @@ from .helpers import (
     first_option,
     get_default_value,
     safe_text,
+    split_options,
 )
+from .schema import (
+    InclusionValue,
+    MethodValue,
+    PopulationValue,
+    RegionValue,
+    SecondaryThemeValue,
+    ThemeValue,
+)
+
+
+INCLUSION_OPTIONS = list(get_args(InclusionValue))
+REGION_OPTIONS = list(get_args(RegionValue))
+THEME_OPTIONS = list(get_args(ThemeValue))
+SECONDARY_THEME_OPTIONS = list(get_args(SecondaryThemeValue))
+METHOD_OPTIONS = list(get_args(MethodValue))
+POPULATION_OPTIONS = list(get_args(PopulationValue))
+COUNTRY_OPTIONS = [
+    "Not specified",
+    "Albania",
+    "Austria",
+    "Belgium",
+    "Bosnia and Herzegovina",
+    "Bulgaria",
+    "Croatia",
+    "Cyprus",
+    "Czechia",
+    "Denmark",
+    "England",
+    "Estonia",
+    "Finland",
+    "France",
+    "Germany",
+    "Greece",
+    "Hungary",
+    "Ireland",
+    "Italy",
+    "Kosovo",
+    "Netherlands",
+    "Norway",
+    "Poland",
+    "Portugal",
+    "Russia",
+    "Serbia",
+    "Spain",
+    "Sweden",
+    "Switzerland",
+    "Türkiye",
+    "Turkey",
+    "Ukraine",
+    "United Kingdom",
+    "Other",
+]
+VALUE_SEPARATOR = " | "
 
 @dataclass
 class ReviewSubmission:
@@ -28,7 +83,7 @@ class ReviewSubmission:
 
 def render_workflow_guide() -> None:
     """Render practical instructions for reviewers."""
-    with st.expander("Reviewer instructions", expanded=True):
+    with st.expander("Reviewer instructions", expanded=False):
         st.info(
             "For V1, your job is to check whether the AI classification is "
             "good enough to keep, correct, or send for senior review. The "
@@ -114,7 +169,11 @@ def render_ai_decision(record: pd.Series) -> None:
     with card_3:
         st.metric(
             "Method",
-            safe_text(record.get("research_method", "")) or "Not specified",
+            _record_value(
+                record,
+                "research_method",
+                "method",
+            ) or "Not specified",
         )
 
     with card_4:
@@ -135,7 +194,11 @@ def render_ai_decision(record: pd.Series) -> None:
         _render_value_list("Populations", record.get("populations", ""))
         _render_value_list(
             "Secondary theme",
-            record.get("secondary_theme", ""),
+            _record_value(
+                record,
+                "secondary_theme",
+                "secondary_themes",
+            ),
         )
 
     with theme_column:
@@ -206,7 +269,10 @@ def render_review_form(record: pd.Series) -> ReviewSubmission:
 
     with st.form(key=f"review_form_{record_id}"):
         if show_corrections:
-            values = _render_correction_fields(record)
+            values = _render_correction_fields(
+                record,
+                record_id,
+            )
         else:
             values = _agreement_values(record)
             st.success(
@@ -270,14 +336,11 @@ def _render_agreement_choice(record: pd.Series, record_id: str) -> str:
     )
 
 
-def _render_correction_fields(record: pd.Series) -> dict[str, str]:
+def _render_correction_fields(
+    record: pd.Series,
+    record_id: str,
+) -> dict[str, str]:
     st.markdown("### Corrected classification")
-
-    inclusion_options = [
-        "Yes",
-        "No",
-        "Uncertain",
-    ]
 
     default_inclusion = first_option(
         get_default_value(
@@ -287,63 +350,103 @@ def _render_correction_fields(record: pd.Series) -> dict[str, str]:
         )
     )
 
-    if default_inclusion not in inclusion_options:
-        inclusion_options.insert(0, default_inclusion)
-
-    human_inclusion = st.selectbox(
+    human_inclusion = _select_one(
         "Human inclusion decision",
-        options=inclusion_options,
-        index=inclusion_options.index(default_inclusion),
+        INCLUSION_OPTIONS,
+        default_inclusion,
+        key=f"human_inclusion_{record_id}",
     )
 
-    correction_left, correction_right = st.columns(2)
+    st.markdown("#### Geography and populations")
 
-    with correction_left:
-        human_countries = st.text_input(
+    geo_left, geo_right = st.columns(2)
+
+    with geo_left:
+        selected_countries = _select_many(
             "Countries",
-            value=get_default_value(record, "human_countries", "countries"),
+            COUNTRY_OPTIONS,
+            get_default_value(record, "human_countries", "countries"),
+            key=f"human_countries_{record_id}",
         )
 
-        human_regions = st.text_input(
-            "Regions",
-            value=get_default_value(record, "human_regions", "regions"),
+        custom_countries = st.text_input(
+            "Additional country/countries",
+            value="",
+            placeholder="Only use if not listed above",
+            key=f"human_countries_custom_{record_id}",
         )
 
-        human_populations = st.text_input(
-            "Populations",
-            value=get_default_value(
-                record,
-                "human_populations",
-                "populations",
-            ),
+        human_countries = _join_values(
+            [
+                value
+                for value in selected_countries
+                if value not in {"Other"}
+            ]
+            + _split_custom_values(custom_countries)
         )
 
-    with correction_right:
-        human_primary_theme = st.text_input(
+    with geo_right:
+        human_regions = _join_values(
+            _select_many(
+                "Regions",
+                REGION_OPTIONS,
+                get_default_value(record, "human_regions", "regions"),
+                key=f"human_regions_{record_id}",
+            )
+        )
+
+        human_populations = _join_values(
+            _select_many(
+                "Populations",
+                POPULATION_OPTIONS,
+                get_default_value(
+                    record,
+                    "human_populations",
+                    "populations",
+                ),
+                key=f"human_populations_{record_id}",
+            )
+        )
+
+    st.markdown("#### Classification")
+
+    theme_left, theme_right = st.columns(2)
+
+    with theme_left:
+        human_primary_theme = _select_one(
             "Primary theme",
+            THEME_OPTIONS,
             value=get_default_value(
                 record,
                 "human_primary_theme",
                 "primary_theme",
             ),
+            key=f"human_primary_theme_{record_id}",
         )
 
-        human_secondary_theme = st.text_input(
+        human_secondary_theme = _select_one(
             "Secondary theme",
+            SECONDARY_THEME_OPTIONS,
             value=get_default_value(
                 record,
                 "human_secondary_theme",
                 "secondary_theme",
+                "secondary_themes",
             ),
+            key=f"human_secondary_theme_{record_id}",
         )
 
-        human_research_method = st.text_input(
+    with theme_right:
+        human_research_method = _select_one(
             "Method",
+            METHOD_OPTIONS,
             value=get_default_value(
                 record,
                 "human_research_method",
                 "research_method",
+                "method",
             ),
+            key=f"human_research_method_{record_id}",
         )
 
     return {
@@ -364,9 +467,113 @@ def _agreement_values(record: pd.Series) -> dict[str, str]:
         "human_regions": safe_text(record.get("regions", "")),
         "human_populations": safe_text(record.get("populations", "")),
         "human_primary_theme": safe_text(record.get("primary_theme", "")),
-        "human_secondary_theme": safe_text(record.get("secondary_theme", "")),
-        "human_research_method": safe_text(record.get("research_method", "")),
+        "human_secondary_theme": _record_value(
+            record,
+            "secondary_theme",
+            "secondary_themes",
+        ),
+        "human_research_method": _record_value(
+            record,
+            "research_method",
+            "method",
+        ),
     }
+
+
+def _record_value(
+    record: pd.Series,
+    *fields: str,
+) -> str:
+    for field in fields:
+        value = safe_text(record.get(field, ""))
+
+        if value:
+            return value
+
+    return ""
+
+
+def _select_one(
+    label: str,
+    options: list[str],
+    value: str,
+    key: str,
+) -> str:
+    default_value = first_option(value)
+    choices = _options_with_existing_value(
+        options,
+        [default_value],
+    )
+
+    if not default_value:
+        default_value = choices[0]
+
+    return st.selectbox(
+        label,
+        options=choices,
+        index=choices.index(default_value),
+        key=key,
+    )
+
+
+def _select_many(
+    label: str,
+    options: list[str],
+    value: str,
+    key: str,
+) -> list[str]:
+    defaults = split_options(value)
+    choices = _options_with_existing_value(
+        options,
+        defaults,
+    )
+
+    return st.multiselect(
+        label,
+        options=choices,
+        default=[
+            default
+            for default in defaults
+            if default in choices
+        ],
+        key=key,
+    )
+
+
+def _options_with_existing_value(
+    options: list[str],
+    values: list[str],
+) -> list[str]:
+    choices = list(options)
+
+    for value in values:
+        if value and value not in choices:
+            choices.insert(0, value)
+
+    return choices
+
+
+def _split_custom_values(value: str) -> list[str]:
+    text = safe_text(value)
+
+    if not text:
+        return []
+
+    normalized = text.replace(",", "|")
+
+    return split_options(normalized)
+
+
+def _join_values(values: list[str]) -> str:
+    cleaned_values = []
+
+    for value in values:
+        cleaned_value = safe_text(value)
+
+        if cleaned_value and cleaned_value not in cleaned_values:
+            cleaned_values.append(cleaned_value)
+
+    return VALUE_SEPARATOR.join(cleaned_values)
 
 
 def _render_value_list(label: str, value: object) -> None:

@@ -50,6 +50,53 @@ st.set_page_config(
     layout="wide",
 )
 
+st.markdown(
+    """
+    <style>
+    .block-container {
+        padding-top: 1.4rem;
+        max-width: 1260px;
+    }
+
+    [data-testid="stMetric"] {
+        border: 1px solid #d8dee8;
+        border-radius: 8px;
+        padding: 0.85rem 1rem;
+        background: #fbfcfe;
+    }
+
+    [data-testid="stForm"] {
+        border: 1px solid #cad5e3;
+        border-radius: 8px;
+        padding: 1rem 1.15rem 1.15rem;
+        background: #f8fafc;
+    }
+
+    div[role="radiogroup"] {
+        gap: 0.5rem;
+    }
+
+    div[role="radiogroup"] label {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0.55rem 0.75rem;
+        background: #ffffff;
+    }
+
+    .stButton button,
+    .stFormSubmitButton button {
+        border-radius: 8px;
+        font-weight: 650;
+    }
+
+    h1, h2, h3, h4 {
+        letter-spacing: 0;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 try:
     available_files = find_results_files(OUTPUT_FOLDER)

@@ -37,7 +37,7 @@ def first_option(value: object) -> str:
 def get_default_value(
     record: pd.Series,
     human_field: str,
-    ai_field: str,
+    *ai_fields: str,
 ) -> str:
     """Use the saved human value, falling back to the AI value."""
     human_value = safe_text(record.get(human_field, ""))
@@ -45,7 +45,13 @@ def get_default_value(
     if human_value:
         return human_value
 
-    return safe_text(record.get(ai_field, ""))
+    for ai_field in ai_fields:
+        ai_value = safe_text(record.get(ai_field, ""))
+
+        if ai_value:
+            return ai_value
+
+    return ""
 
 
 def ensure_columns(df: pd.DataFrame) -> pd.DataFrame:
